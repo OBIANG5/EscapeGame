@@ -1,0 +1,16 @@
+# --- API ---
+api/.env
+api/.env.*
+api/node_modules/
+
+# --- Node/Docker (global) ---
+node_modules/
+npm-debug.log*
+dist/
+docker-data/
+.tmp/
+
+# --- OS/Editors ---
+.DS_Store
+Thumbs.db
+*.log
