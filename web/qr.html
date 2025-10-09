@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Indice</title>
+  <style>
+    :root{--bg:#0e1117;--card:#161b22;--fg:#e6edf3;--muted:#9daab6}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial}
+    header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid #222;background:#11151b;position:sticky;top:0}
+    .brand{display:flex;align-items:center;gap:10px}
+    .brand img{height:40px;width:auto;display:block}
+    .brand span{font-weight:700;letter-spacing:.3px}
+    main{max-width:900px;margin:24px auto;padding:0 16px}
+    .card{background:var(--card);border:1px solid #222;border-radius:16px;padding:24px}
+    h1{margin:0 0 16px 0;font-size:28px}
+    p{font-size:18px;line-height:1.6}
+    .muted{color:var(--muted)}
+    figure{margin:18px 0 0 0}
+    figure img{width:100%;height:auto;border:1px solid #222;border-radius:12px;display:block}
+    figcaption{color:var(--muted);font-size:14px;margin-top:6px}
+  </style>
+</head>
+<body>
+
+  <!-- En-tête avec logo (à gauche). Pour le mettre à droite, déplace <div class="brand"> à la fin du header. -->
+  <header>
+    <div class="brand">
+      <!-- chemin relatif vers /assets/logo.png -->
+      <img src="./assets/EPSI-Logo.png" alt="Logo de l'école" />
+      <span>Indice — Escape</span>
+    </div>
+    <!-- Si tu veux le logo à droite, coupe/colle le bloc .brand ici -->
+  </header>
+
+  <main>
+    <section class="card" role="region" aria-label="Indice QR">
+      <h1>Indice</h1>
+      <p class="muted"></p>
+      <p><b>1&nbsp;–</b> Nq s'd f wnjs ij uqzx fwynxynvzj vzj i'fnrjw qjx ljsx.</p>
+      <p><b>2&nbsp;–</b> Qf umtyt ijanjsy zsj hfwyj vzfsi jqqj jxy fhhtruflsjj.</p>
+
+      <!-- Image Van Gogh en dessous du bloc -->
+      <figure>
+        <!-- chemin relatif vers /assets/vangogh.jpg -->
+        <img src="./assets/nuitEtoilée.jpg" alt="Peinture de Van Gogh" />
+        <figcaption>“Peinture de Van Gogh” — illustration</figcaption>
+      </figure>
+    </section>
+  </main>
+
+</body>
+</html>

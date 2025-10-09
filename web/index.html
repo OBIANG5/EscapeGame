@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>ESCAPE Game — Salon Numérique</title>
+  <style>
+    .img img{
+  width:100%;
+  height:auto;
+  border-radius:8px;
+  display:block;
+  pointer-events:auto; /* l’image reçoit bien le clic */
+}
+
+    :root{--bg:#0e1117;--card:#161b22;--fg:#e6edf3;--muted:#9daab6;--acc:#42b883;--err:#ff5c5c}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial}
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #222}
+    h1{margin:0;font-size:18px;letter-spacing:.5px}
+    .timer{font-variant-numeric:tabular-nums}
+    main{max-width:1100px;margin:18px auto;padding:0 14px}
+    .card{background:var(--card);border:1px solid #222;border-radius:14px;padding:16px;margin:12px 0}
+    label{display:block;margin:10px 0}
+    input,button,select,textarea{background:#0b0f14;color:var(--fg);border:1px solid #2a2f36;border-radius:10px;padding:10px;width:100%}
+    button{background:var(--acc);color:#062a20;border:none;font-weight:700;cursor:pointer}
+    button[disabled]{opacity:.6;cursor:not-allowed}
+    .btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    header .btn-row button{width:auto;padding:8px 14px}
+    .pill{background:#0b0f14;border:1px solid #2a2f36;border-radius:999px;padding:6px 10px;display:inline-flex;gap:6px;align-items:center}
+    .muted{color:var(--muted)}
+    .ok{color:#38d39f}
+    .err{color:var(--err)}
+    .progress{height:6px;background:#0b0f14;border:1px solid #2a2f36;border-radius:999px;overflow:hidden}
+    .progress>div{height:100%;background:var(--acc);width:0}
+
+    /* Grille par question : gauche = question, droite = anecdote (alignées sur la même ligne) */
+    .qrow{display:grid;grid-template-columns:2fr 1fr;gap:14px;align-items:start;margin:12px 0}
+    @media (max-width:900px){.qrow{grid-template-columns:1fr}}
+    .choices{display:grid;gap:8px}
+    .choice{display:flex;gap:10px;align-items:flex-start;padding:8px;border:1px solid #2a2f36;border-radius:10px;background:#0b0f14}
+    .choice input{width:auto;margin-top:2px}
+    .badge{display:inline-block;padding:2px 8px;border:1px solid #2a2f36;border-radius:999px;background:#0b0f14;color:#9daab6;font-size:12px}
+    .lock{border-color:#1f6f54}
+    .facts p{margin:0}
+    .fact-placeholder{color:#9daab6;border-style:dashed}
+    .panel{position:fixed;right:16px;bottom:16px;max-width:420px;width:92%;background:var(--card);border:1px solid #333;border-radius:12px;padding:14px;box-shadow:0 10px 30px #0008;display:none}
+    .panel.show{display:block}
+    .img{width:100%;height:220px;background:#0b0f14;border:1px dashed #2a2f36;border-radius:8px;display:grid;place-items:center;color:#9daab6;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script src="/vendor/react.development.js"></script>
+  <script src="/vendor/react-dom.development.js"></script>
+  <script src="/vendor/babel.min.js"></script>
+
+  <script type="text/babel">
+  const {useState,useEffect,useMemo} = React;
+
+  const CONFIG = {
+    QUIZ_MINUTES: 19,
+    REQUIRE: 9,     // nombre de questions à réussir pour déclencher l’étape finale
+    STORAGE: 'esc_vg_'
+  };
+
+  const API_BASE = (location.hostname==='localhost'||location.hostname==='127.0.0.1') ? 'http://localhost:3000/api' : '/api';
+  const api = {
+    createGame: () => fetch(API_BASE+'/games',{method:'POST'}).then(r=>r.json()),
+    state: (code) => fetch(API_BASE+'/state?code='+code).then(r=>r.json()),
+    join: (code,name) => fetch(API_BASE+'/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,name})}).then(r=>r.json()),
+    quizStart: (token) => fetch(API_BASE+'/quiz-start',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}}).then(r=>r.json()),
+    submit: (token,step,payload) => fetch(API_BASE+'/submit',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({step,payload})}).then(r=>r.json())
+  };
+
+  const S = {
+    get:(k,d=null)=>{try{const v=localStorage.getItem(CONFIG.STORAGE+k);return v?JSON.parse(v):d}catch{return d}},
+    set:(k,v)=>localStorage.setItem(CONFIG.STORAGE+k,JSON.stringify(v)),
+    del:(k)=>localStorage.removeItem(CONFIG.STORAGE+k),
+    clear:()=>Object.keys(localStorage).filter(k=>k.startsWith(CONFIG.STORAGE)).forEach(k=>localStorage.removeItem(k))
+  };
+
+  const QUESTIONS = [
+    { id:'q1', text:'A quel courant artistique Van Gogh appartient-il ?', choices:[['A','Impressionnisme'],['B','Le Post-impressionnisme'],['C','Symbolisme']], correct:'B', anec:"Van Gogh ouvre la voie à une expression plus personnelle de la couleur." },
+    { id:'q2', text:'Dans quelle ville du sud de la France s’installe-t-il en 1888 ?', choices:[['A','Arles'],['B','Marseille'],['C','Toulouse']], correct:'A', anec:"À Arles, il peint La Chambre, Les Tournesols et Le Café de nuit." },
+    { id:'q3', text:'Qui a permis à son œuvre d’être reconnue après sa mort ?', choices:[['A','Paul Gauguin'],['B','Johanna Bonger'],['C','Camille Pissarro']], correct:'B', anec:"Johanna Bonger, veuve de Theo, organise les premières expositions et publie leurs lettres." },
+    { id:'q4', text:'Quelle partie de son corps Van Gogh s’est-il mutilée ?', choices:[['A','Doigt'],['B','Oreille'],['C','Pied']], correct:'B', anec:"L’incident a lieu à Arles en décembre 1888 après une dispute avec Gauguin." },
+    { id:'q5', text:'Complète le titre : Le … de nuit', choices:[['A','Restau'],['B','Bistrot'],['C','Café']], correct:'C', anec:"Le Café de nuit (1888) explore la lumière artificielle et l’atmosphère nocturne." },
+    { id:'q6', text:'Quel arbre est le plus souvent representé dans les oeuvres de Van gogh ?', choices:[['A','Olivier'],['B','Manguier'],['C','Bananier']], correct:'A', anec:"Van Gogh adorait peindre les oliviers quand il vivait à Saint-Rémy-de-Provence, en 1889. Il disait que leurs formes tordues et leurs reflets argentés représentaient pour lui la paix et la force de la nature. Il a peint plus d’une quinzaine de toiles d’oliviers, souvent en lien avec la lumière du soleil ou du ciel provençal. Ces arbres étaient pour lui presque spirituels, comme un symbole de la vie et du renouveau." },
+    { id:'q7', text:'Dans quel village néerlandais peint-il Les Mangeurs de pommes de terre ?', choices:[['A','Nuenen'],['B','Zundert'],['C','La Haye']], correct:'A', anec:"Période sombre et réaliste (1883–1885) à Nuenen." },
+    { id:'q8', text:'Complète : Portrait du … Gachet', choices:[['A','Sergent'],['B','Président'],['C','Docteur']], correct:'C', anec:"Le Dr Gachet accompagne Van Gogh lors de ses derniers mois à Auvers-sur-Oise." },
+    { id:'q9', text:'Complète : La Nuit …', choices:[['A','Boréale'],['B','Étoilée'],['C','Ensoleillée']], correct:'B', anec:"Peinte en 1889 depuis sa chambre à Saint-Rémy, œuvre emblématique." }
+  ];
+
+  const fmt = (sec)=>{ const s=Math.max(0,Math.floor(sec)); const m=Math.floor(s/60), r=s%60; return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`; };
+  function useServerTimer(endsAt,fallback){
+    const [t,setT]=React.useState(0);
+    React.useEffect(()=>{const id=setInterval(()=>setT(x=>x+1),250);return()=>clearInterval(id)},[]);
+    return React.useMemo(()=> endsAt?Math.max(0,Math.floor((endsAt-Date.now())/1000)):fallback,[endsAt,t,fallback]);
+  }
+
+  function FinalPanel({show,onClose,onSubmit}){
+    const [clicked,setClicked]=useState(false);
+    const [v,setV]=useState('');
+    return (
+      <div className={'panel '+(show?'show':'')}>
+        <div className="btn-row" style={{justifyContent:'space-between'}}>
+          <strong></strong>
+          <span className="badge"></span>
+        </div>
+        <p className="muted"></p>
+        <div className="img" onClick={()=>setClicked(true)} ><img src="ImageEscape.png" alt="Indice final" /></div>
+
+        {clicked && (
+          <div style={{marginTop:10}}>
+            <label>Mot de passe final
+              <input placeholder="" value={v} onChange={e=>setV(e.target.value)} />
+            </label>
+            <div className="btn-row">
+              <button onClick={()=>onSubmit(v)}>Valider</button>
+              <button onClick={onClose} style={{background:'#2a2f36',color:'#cbd5e1'}}>Fermer</button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function App(){
+    // serveur
+    const [code,setCode]=useState(()=>S.get('code',null));
+    const [token,setToken]=useState(()=>S.get('token',null));
+    const [endsAt,setEndsAt]=useState(()=>S.get('endsAt',null));
+    // ui
+    const [quizStarted,setQuizStarted]=useState(()=>S.get('quiz_started',false));
+    const [answers,setAnswers]=useState(()=>S.get('answers',{}));             // {qid:'A'|'B'|'C'}
+    const [attemptsByQ,setAttemptsByQ]=useState(()=>S.get('attemptsByQ',{})); // {qid: 0..3}
+    const [solved,setSolved]=useState(()=>new Set(S.get('solved_q',[])));     // Set(qid)
+    const [factsByQ,setFactsByQ]=useState(()=>S.get('factsByQ',{}));          // {qid: anecdote}
+    const [showFinal,setShowFinal]=useState(()=>S.get('final_panel',false));
+    const [msg,setMsg]=useState('');
+
+    // init tentatives / question
+    useEffect(()=>{
+      if(Object.keys(attemptsByQ).length===0){
+        const seed={}; for(const q of QUESTIONS) seed[q.id]=3;
+        setAttemptsByQ(seed); S.set('attemptsByQ',seed);
+      }
+    },[]);
+
+    // boot API
+    useEffect(()=>{
+      async function boot(){
+        try{
+          let _code=code,_token=token,_ends=endsAt;
+          if(!_code){ const r=await api.createGame(); _code=r.code; _ends=r.endsAt; setCode(_code); setEndsAt(_ends); S.set('code',_code); S.set('endsAt',_ends); }
+          else { const r=await api.state(_code); setEndsAt(r.endsAt); S.set('endsAt',r.endsAt); }
+          if(!_token){ const j=await api.join(_code,'Salle-PC'); _token=j.token; setToken(_token); S.set('token',_token); setEndsAt(j.endsAt); S.set('endsAt',j.endsAt); }
+        }catch(e){ setMsg('API non disponible'); }
+      }
+      boot();
+    },[]);
+
+    const remaining=useServerTimer(endsAt,CONFIG.QUIZ_MINUTES*60);
+
+    const Header = (
+      <header>
+        <h1>ESCAPE GAME — Salon Numérique</h1>
+        <div className="btn-row">
+          <span className="pill">Salle: {code||'--'}</span>
+          <span className="pill">Temps: <span className="timer">{fmt(remaining)}</span></span>
+          <button onClick={()=>{ S.clear(); location.reload(); }}>Réinitialiser</button>
+        </div>
+      </header>
+    );
+
+    const startQuiz = async ()=>{
+      if(!token){ setMsg('Pas de jeton'); return; }
+      try{ const r=await api.quizStart(token); setEndsAt(r.endsAt); S.set('endsAt',r.endsAt); setQuizStarted(true); S.set('quiz_started',true); }
+      catch{ setMsg('Erreur lancement quiz'); }
+    };
+
+    const setA=(qid,val)=>{ const n={...answers,[qid]:val}; setAnswers(n); S.set('answers',n); };
+
+    function findLabel(q, key){ const it=q.choices.find(([k])=>k===key); return it?it[1]:''; }
+
+    const totalSolved = solved.size;
+    useEffect(()=>{
+      if(totalSolved>=CONFIG.REQUIRE && !S.get('quiz_done',false)){
+        S.set('quiz_done',true);
+        setShowFinal(true); S.set('final_panel',true);
+        setMsg('Questionnaire réussi.');
+        try{ const t=S.get('token'); if(t){ api.submit(t,'quiz',{score: totalSolved, need: CONFIG.REQUIRE}); } }catch{}
+      }
+    },[totalSolved]);
+
+    const validateQuestion = async (q)=>{
+      if(solved.has(q.id)) return;
+      if((attemptsByQ[q.id]??0)<=0){ setMsg('Plus de tentatives pour cette question.'); return; }
+
+      const ok = (answers[q.id]||'')===q.correct;
+
+      if(ok){
+        const nextSolved=new Set(solved); nextSolved.add(q.id);
+        setSolved(nextSolved); S.set('solved_q', Array.from(nextSolved));
+
+        const nextFacts={...factsByQ,[q.id]: q.anec};
+        setFactsByQ(nextFacts); S.set('factsByQ', nextFacts);
+
+        try{
+          const t=S.get('token');
+          if(t){ await api.submit(t,'quiz',{score: nextSolved.size, need: CONFIG.REQUIRE}); }
+        }catch{}
+
+      }else{
+        const left=Math.max(0,(attemptsByQ[q.id]??3)-1);
+        const next={...attemptsByQ,[q.id]:left};
+        setAttemptsByQ(next); S.set('attemptsByQ',next);
+      }
+    };
+
+    const pct = useMemo(()=>{
+      const full=CONFIG.QUIZ_MINUTES*60;
+      const done=Math.max(0, full-remaining);
+      return Math.max(0, Math.min(100, Math.round(done*100/full)));
+    },[remaining]);
+
+    return (
+      <>
+        {Header}
+
+        <main>
+          <div className="card" aria-hidden>
+            <div className="progress"><div style={{width:pct+'%'}}></div></div>
+          </div>
+
+          {!quizStarted && (
+            <section className="card">
+              <h2>Questionnaire Van Gogh</h2>
+              <p className="muted">
+                Vous aurez <b>{CONFIG.QUIZ_MINUTES}:00</b>. <br/> pour repondre à toutes les questions
+                . Chaque question a <b>3 tentatives</b>.  
+              </p>
+              <div className="btn-row">
+                <button onClick={startQuiz}>Commencer le questionnaire</button>
+                <span className="badge">Objectif : {CONFIG.REQUIRE}/{QUESTIONS.length}</span>
+              </div>
+            </section>
+          )}
+
+          {quizStarted && QUESTIONS.map((q,idx)=>{
+            const solvedQ = solved.has(q.id);
+            const choice  = answers[q.id] || '';
+            const attemptsLeft = attemptsByQ[q.id] ?? 3;
+            return (
+              <div key={q.id} className="qrow">
+                {/* Colonne gauche : question ou carte verrouillée */}
+                {!solvedQ ? (
+                  <section className="card">
+                    <h3>Q{idx+1}. {q.text}</h3>
+                    <div className="choices">
+                      {q.choices.map(([k,label])=>(
+                        <label key={k} className="choice">
+                          <input type="radio" name={q.id} value={k}
+                                 checked={choice===k}
+                                 onChange={e=>setA(q.id,e.target.value)} />
+                          <span><b>{k}.</b> {label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="btn-row" style={{marginTop:10}}>
+                      <button onClick={()=>validateQuestion(q)} disabled={attemptsLeft<=0}>Valider</button>
+                      <span className="badge">Tentatives restantes: {attemptsLeft}</span>
+                      {attemptsLeft<=0 && <span className="err">Plus de tentatives pour cette question.</span>}
+                    </div>
+                  </section>
+                ) : (
+                  <section className="card lock">
+                    <h3>Q{idx+1} — Réponse correcte</h3>
+                    <p><b>{choice}.</b> {findLabel(q, choice)}</p>
+                    <p className="ok">Déverrouillée</p>
+                  </section>
+                )}
+
+                {/* Colonne droite : anecdote alignée */}
+                <aside className={'card facts '+(solvedQ?'':'fact-placeholder')}>
+                  {solvedQ
+                    ? (<><h4>Anecdote</h4><p>{factsByQ[q.id]||q.anec}</p></>)
+                    : (<p></p>)
+                  }
+                </aside>
+              </div>
+            );
+          })}
+
+          {msg && <div className="card"><b>Info</b><p>{msg}</p></div>}
+        </main>
+
+        <FinalPanel
+          show={showFinal}
+          onClose={()=>{ setShowFinal(false); S.set('final_panel',false); }}
+          onSubmit={async (val)=>{
+            const answer=String(val||'').trim();
+            if(!answer){ setMsg('Entrez le mot.'); return; }
+            try{
+              const r=await api.submit(S.get('token'),'final',{answer});
+              if(r.ok){ setMsg('Boîte C : ouverture déclenchée.'); }
+              else { setMsg('Mot invalide.'); }
+            }catch{ setMsg('Erreur API.'); }
+          }}
+        />
+      </>
+    );
+  }
+
+  const root = ReactDOM.createRoot(document.getElementById('root'));
+  root.render(<App/>);
+  </script>
+</body>
+</html>

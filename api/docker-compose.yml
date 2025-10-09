@@ -1,0 +1,11 @@
+services:
+  api:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=${PORT}
+      - QUIZ_MINUTES=${QUIZ_MINUTES}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS}
+      - ESP_LOCKC_IP=${ESP_LOCKC_IP}
+      - ESP_TOKEN=${ESP_TOKEN}
